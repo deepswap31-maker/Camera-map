@@ -65,6 +65,23 @@ document.getElementById('btn').onclick = () => {
     watching = undefined;
   }, {enableHighAccuracy:true});
 };
+  let audio, wasNear = false;
+document.getElementById('btn').addEventListener('click', () => {
+  if (navigator.audioSession) navigator.audioSession.type = 'playback';
+  audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+  audio.resume();
+});
+setInterval(() => {
+  const near = banner.textContent.includes('Camera nearby');
+  if (near && !wasNear && audio) {
+    const o = audio.createOscillator();
+    o.frequency.value = 880;
+    o.connect(audio.destination);
+    o.start();
+    o.stop(audio.currentTime + 0.5);
+  }
+  wasNear = near;
+}, 1000);
 </script>
 </body>
 </html>
