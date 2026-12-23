@@ -27,7 +27,7 @@ const banner = document.getElementById('banner');
 let cams = [], me, dot, watching;
 
 const query = '[out:json];node["surveillance:type"="ALPR"](37.70,-122.52,37.84,-122.35);out;';
-fetch('https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(query))
+Promise.any(['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter'].map(u => fetch(u + '?data=' + encodeURIComponent(query)).then(r => r.ok ? r : Promise.reject())))
   .then(r => r.json())
   .then(d => {
     cams = d.elements;
