@@ -28,7 +28,7 @@ let cams = [], me, dot, watching;
 
 const query = '[out:json];node["surveillance:type"="ALPR"](37.70,-122.52,37.84,-122.35);out;';
 Promise.any(['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter'].map(u => fetch(u + '?data=' + encodeURIComponent(query)).then(r => r.ok ? r : Promise.reject())))
-  .then(r => r.json())
+    .then(r => r.json()).then(d => { if (d.elements.length) localStorage.cams = JSON.stringify(d); return d; }).catch(() => JSON.parse(localStorage.cams))
   .then(d => {
     cams = d.elements;
     cams.forEach(c => {
