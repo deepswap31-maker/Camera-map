@@ -82,6 +82,21 @@ setInterval(() => {
   }
   wasNear = near;
 }, 1000);
+  fetch('https://caltrans-gis.dot.ca.gov/arcgis/rest/services/CHhighway/CCTV/FeatureServer/0/query?where=1%3D1&geometry=-122.52,37.70,-122.35,37.84&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&outFields=locationName,currentImageURL&f=geojson')
+  .then(r => r.json())
+  .then(d => d.features.forEach(f => {
+    const [lon, lat] = f.geometry.coordinates;
+    const icon = L.divIcon({html:'🎥', className:'', iconSize:[26,26]});
+    L.marker([lat,lon], {icon}).addTo(map).bindPopup(() => {
+      const box = document.createElement('div');
+      box.textContent = f.properties.locationName + ' (Caltrans)';
+      const img = document.createElement('img');
+      img.src = f.properties.currentImageURL + '?t=' + Date.now();
+      img.style.width = '100%';
+      box.append(img);
+      return box;
+    }, {minWidth:240});
+  }));
 </script>
 </body>
 </html>
