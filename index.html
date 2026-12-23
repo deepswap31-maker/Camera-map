@@ -97,6 +97,21 @@ fetch('https://caltrans-gis.dot.ca.gov/arcgis/rest/services/CHhighway/CCTV/Featu
       return box;
     }, {minWidth:240});
   }));
+const color = 'purple';
+document.getElementById('btn').style.background = color;
+banner.style.background = color;
+
+function say(words) {
+  speechSynthesis.speak(new SpeechSynthesisUtterance(words));
+}
+let spoke = false;
+document.getElementById('btn').addEventListener('click', () => say('Voice alerts on'));
+setInterval(() => {
+  const near = banner.textContent.includes('Camera nearby');
+  if (near && !spoke) say('Camera nearby, ' + banner.textContent.split(': ')[1].replace('ft', 'feet'));
+  spoke = near;
+}, 1000);
 </script>
 </body>
 </html>
+  
