@@ -24,11 +24,13 @@ const map = L.map('map',{zoomControl:false}).setView([37.7749,-122.4194],12);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
   {attribution:'© OpenStreetMap contributors'}).addTo(map);
 const banner = document.getElementById('banner');
-let cams = [], me, dot, watching;
+let cams = [], me, dot, watching, audio, wasNear = false;
 
 const query = '[out:json];node["surveillance:type"="ALPR"](37.70,-122.52,37.84,-122.35);out;';
-Promise.any(['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter'].map(u => fetch(u + '?data=' + encodeURIComponent(query)).then(r => r.ok ? r : Promise.reject())))
-    .then(r => r.json()).then(d => { if (d.elements.length) localStorage.cams = JSON.stringify(d); return d; }).catch(() => JSON.parse(localStorage.cams))
+Promise.any(['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter']
+  .map(u => fetch(u + '?data=' + encodeURIComponent(query)).then(r => r.ok ? r.json() : Promise.reject())))
+  .then(d => { if (d.elements.length) localStorage.cams = JSON.stringify(d); return d; })
+  .catch(() => JSON.parse(localStorage.cams))
   .then(d => {
     cams = d.elements;
     cams.forEach(c => {
@@ -44,12 +46,23 @@ Promise.any(['https://overpass-api.de/api/interpreter','https://overpass.private
 function update(){
   if (!me || !cams.length) return;
   const m = Math.min(...cams.map(c => map.distance(me,[c.lat,c.lon])));
-  const ft = Math.round(m * 3.281);
-  banner.style.background = m < 150 ? '#dc2626' : m < 400 ? '#d97706' : '#15803d';
-  banner.textContent = (m < 150 ? '⚠️ Camera nearby: ' : 'Nearest mapped camera: ') + ft + ' ft';
+  const near = m < 150;
+  banner.style.background = near ? '#dc2626' : m < 400 ? '#d97706' : '#15803d';
+  banner.textContent = (near ? '⚠️ Camera nearby: ' : 'Nearest mapped camera: ') + Math.round(m * 3.281) + ' ft';
+  if (near && !wasNear && audio) {
+    const o = audio.createOscillator();
+    o.frequency.value = 880;
+    o.connect(audio.destination);
+    o.start();
+    o.stop(audio.currentTime + 0.5);
+  }
+  wasNear = near;
 }
 
 document.getElementById('btn').onclick = () => {
+  if (navigator.audioSession) navigator.audioSession.type = 'playback';
+  audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+  audio.resume();
   if (me) map.setView(me,16);
   if (watching !== undefined) return;
   watching = navigator.geolocation.watchPosition(p => {
@@ -65,35 +78,22 @@ document.getElementById('btn').onclick = () => {
     watching = undefined;
   }, {enableHighAccuracy:true});
 };
-  let audio, wasNear = false;
-document.getElementById('btn').addEventListener('click', () => {
-  if (navigator.audioSession) navigator.audioSession.type = 'playback';
-  audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-  audio.resume();
-});
-setInterval(() => {
-  const near = banner.textContent.includes('Camera nearby');
-  if (near && !wasNear && audio) {
-    const o = audio.createOscillator();
-    o.frequency.value = 880;
-    o.connect(audio.destination);
-    o.start();
-    o.stop(audio.currentTime + 0.5);
-  }
-  wasNear = near;
-}, 1000);
-  fetch('https://caltrans-gis.dot.ca.gov/arcgis/rest/services/CHhighway/CCTV/FeatureServer/0/query?where=1%3D1&geometry=-122.52,37.70,-122.35,37.84&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&outFields=locationName,currentImageURL&f=geojson')
+
+fetch('https://caltrans-gis.dot.ca.gov/arcgis/rest/services/CHhighway/CCTV/FeatureServer/0/query?where=1%3D1&geometry=-122.52,37.70,-122.35,37.84&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&outFields=locationName,currentImageURL,streamingVideoURL&f=geojson')
   .then(r => r.json())
   .then(d => d.features.forEach(f => {
     const [lon, lat] = f.geometry.coordinates;
+    const p = f.properties;
     const icon = L.divIcon({html:'🎥', className:'', iconSize:[26,26]});
     L.marker([lat,lon], {icon}).addTo(map).bindPopup(() => {
       const box = document.createElement('div');
-      box.textContent = f.properties.locationName + ' (Caltrans)';
-      const img = document.createElement('img');
-      img.src = f.properties.currentImageURL + '?t=' + Date.now();
-      img.style.width = '100%';
-      box.append(img);
+      box.textContent = p.locationName + ' (Caltrans)';
+      const video = p.streamingVideoURL && p.streamingVideoURL.includes('.m3u8');
+      const el = document.createElement(video ? 'video' : 'img');
+      if (video) el.muted = el.autoplay = el.playsInline = el.controls = true;
+      el.src = video ? p.streamingVideoURL : p.currentImageURL;
+      el.style.width = '100%';
+      box.append(el);
       return box;
     }, {minWidth:240});
   }));
