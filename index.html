@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Camera Map</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+html,body,#map{margin:0;height:100%;background:#111;font-family:-apple-system,sans-serif}
+.leaflet-tile{filter:invert(1) hue-rotate(180deg) brightness(.9)}
+#banner,#btn{position:fixed;left:16px;right:16px;z-index:1000;border-radius:16px;padding:16px;text-align:center;font-size:18px;font-weight:600;color:#fff}
+#banner{top:calc(env(safe-area-inset-top) + 12px);background:#1f2937}
+#btn{bottom:calc(env(safe-area-inset-bottom) + 28px);background:#2563eb;border:0}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="banner">Loading cameras…</div>
+<button id="btn">📍 Find me</button>
+<script>
+const map = L.map('map',{zoomControl:false}).setView([37.7749,-122.4194],12);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  {attribution:'© OpenStreetMap contributors'}).addTo(map);
+const banner = document.getElementById('banner');
+let cams = [], me, dot, watching;
+
+const query = '[out:json];node["surveillance:type"="ALPR"](37.70,-122.52,37.84,-122.35);out;';
+fetch('https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(query))
+  .then(r => r.json())
+  .then(d => {
+    cams = d.elements;
+    cams.forEach(c => {
+      const flock = /flock/i.test((c.tags.manufacturer || '') + (c.tags.brand || ''));
+      L.circleMarker([c.lat,c.lon],{radius:7,color:flock?'#ef4444':'#f59e0b',fillOpacity:.8})
+        .bindPopup(flock ? 'Flock camera' : 'Other or unknown plate reader').addTo(map);
+    });
+    banner.textContent = cams.length + ' plate readers mapped';
+    update();
+  })
+  .catch(() => banner.textContent = 'Could not load cameras. Refresh in a minute.');
+
+function update(){
+  if (!me || !cams.length) return;
+  const m = Math.min(...cams.map(c => map.distance(me,[c.lat,c.lon])));
+  const ft = Math.round(m * 3.281);
+  banner.style.background = m < 150 ? '#dc2626' : m < 400 ? '#d97706' : '#15803d';
+  banner.textContent = (m < 150 ? '⚠️ Camera nearby: ' : 'Nearest mapped camera: ') + ft + ' ft';
+}
+
+document.getElementById('btn').onclick = () => {
+  if (me) map.setView(me,16);
+  if (watching !== undefined) return;
+  watching = navigator.geolocation.watchPosition(p => {
+    const first = !me;
+    me = [p.coords.latitude,p.coords.longitude];
+    if (!dot) dot = L.circleMarker(me,{radius:9,color:'#fff',fillColor:'#3b82f6',fillOpacity:1}).addTo(map);
+    dot.setLatLng(me);
+    if (first) map.setView(me,16);
+    update();
+  }, () => {
+    banner.textContent = 'Location is off. Allow it in Settings, then refresh.';
+    navigator.geolocation.clearWatch(watching);
+    watching = undefined;
+  }, {enableHighAccuracy:true});
+};
+</script>
+</body>
+</html>
